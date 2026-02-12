@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        body{
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(180deg, #0b0a2a, #050417);
+            color: white;
+        }
+
+        .container{
+            max-width:1000px;
+            margin:40px auto;
+            padding:20px;
+        }
+
+        h1{
+            text-align:center;
+            margin-bottom:24px;
+        }
+
+        .search{
+            display:flex;
+            justify-content:center;
+            gap:12px;
+            margin-bottom:32px;
+        }
+
+        .city-input{
+            width:400px;
+            padding:12px 16px;
+            border-radius:12px;
+            border:none;
+            outline:none;
+            font-size:1rem;
+        }
+
+        .search-btn{
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: none;
+            background:#5563ff;
+            color: white;
+            cursor: pointer;
+        }
+
+        .main-card{
+            background: linear-gradient(135deg, #4f5cff, #3a2fbf);
+            border-radius:20px;
+            padding:24px;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin-bottom:24px;
+        }
+
+        .main-card .temp{
+            font-size:3rem;
+            font-weight:bold;
+        }
+
+        .stats{
+            display:grid;
+            grid-template-columns:repeat(4,1fr);
+            gap:12px;
+            margin-bottom:24px;
+        }
+
+        .stat{
+            background:#1e1e2f;
+            padding:16px;
+            border-radius:12px;
+            text-align:center;
+        }
+
+        .daily{
+            display: grid;
+            grid-template-columns: repeat(7,1fr);
+            gap: 12px;
+        }
+
+        .day{
+            background:#1e1e2f;
+            padding:14px;
+            border-radius:12px;
+            text-align:center;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <h1>How's the sky looking today?</h1>
+
+        <div class="search">
+            <input class="city-input" id="city-input" placeholder="Search city...">
+            <button class="search-btn" id="search-btn">Search</button>
+        </div>
+
+        <div class="main-card" id="main-card">
+            <div>
+                <div id="city-name">Berlin, Germany</div>
+                <div id="date">Today</div>
+            </div>
+            <div class="temp" id="temp">20°</div>
+        </div>
+
+        <div class="stats">
+            <div class="stat">Feels: <span id="feels">18°</span></div>
+            <div class="stat">Humidity: <span id="humidity">46%</span></div>
+            <div class="stat">Wind: <span id="wind">14 km/h</span></div>
+            <div class="stat">Rain: <span id="rain">0 mm</span></div>
+        </div>
+
+        <div class="daily" id="daily"></div>
+    </main>
+</body>
+<script>
+    async function loadFallback() {
+        try {
+            const res = await fetch('data.json');
+            const data = await res.json();
+            applyLocalData(data);
+        } catch (e) {
+            console.warn('Could not load local data.json', e);
+        }
+    }
+
+    function applyLocalData(data) {
+        document.getElementById('city-name').textContent = `${data.location.city}, ${data.location.country}`;
+        document.getElementById('temp').textContent = data.current.temperature + '°';
+        document.getElementById('feels').textContent = data.current.feels_like + '°';
+        document.getElementById('humidity').textContent = data.current.humidity + '%';
+        document.getElementById('wind').textContent = data.current.wind + ' km/h';
+        document.getElementById('rain').textContent = data.current.precipitation + ' mm';
+
+        const dailyEl = document.getElementById('daily');
+        dailyEl.innerHTML = '';
+        data.daily.forEach(d => {
+            const div = document.createElement('div');
+            div.className = 'day';
+            div.innerHTML = `<div>${d.day}</div><div>${d.max}° / ${d.min}°</div>`;
+            dailyEl.appendChild(div);
+        });
+    }
+
+    async function fetchWeatherForCity(query) {
+        if (!query) return;
+        try {
+            const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=en`;
+            const geoRes = await fetch(geoUrl);
+            const geo = await geoRes.json();
+            if (!geo || !geo.results || geo.results.length === 0) {
+                alert('City not found');
+                return;
+            }
+
+            const place = geo.results[0];
+            const lat = place.latitude;
+            const lon = place.longitude;
+            const displayName = `${place.name}${place.admin1 ? ', ' + place.admin1 : ''}, ${place.country}`;
+
+            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&current_weather=true&hourly=apparent_temperature,relativehumidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=7`;
+
+            const weatherRes = await fetch(weatherUrl);
+            const weather = await weatherRes.json();
+
+            if (!weather) {
+                alert('Weather data unavailable');
+                return;
+            }
+
+            const currentTime = weather.current_weather && weather.current_weather.time;
+            let idx = -1;
+            if (currentTime && weather.hourly && weather.hourly.time) {
+                idx = weather.hourly.time.indexOf(currentTime);
+            }
+
+            const temp = weather.current_weather ? weather.current_weather.temperature : (idx >= 0 ? weather.hourly.apparent_temperature[idx] : null);
+            const wind = weather.current_weather ? weather.current_weather.windspeed : null;
+            const feels = (idx >= 0 && weather.hourly.apparent_temperature) ? Math.round(weather.hourly.apparent_temperature[idx]) : temp;
+            const humidity = (idx >= 0 && weather.hourly.relativehumidity_2m) ? weather.hourly.relativehumidity_2m[idx] : null;
+            const rain = (idx >= 0 && weather.hourly.precipitation) ? weather.hourly.precipitation[idx] : (weather.daily && weather.daily.precipitation_sum ? weather.daily.precipitation_sum[0] : 0);
+
+            const daily = [];
+            if (weather.daily && weather.daily.time) {
+                for (let i = 0; i < weather.daily.time.length; i++) {
+                    const dateStr = weather.daily.time[i];
+                    const d = new Date(dateStr + 'T00:00:00');
+                    const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+                    daily.push({ day: dayName, min: Math.round(weather.daily.temperature_2m_min[i]), max: Math.round(weather.daily.temperature_2m_max[i]) });
+                }
+            }
+
+            updateUI(displayName, currentTime, temp, feels, humidity, wind, rain, daily);
+
+        } catch (err) {
+            console.error(err);
+            alert('Error fetching weather data');
+        }
+    }
+
+    function updateUI(locationName, timeStr, temp, feels, humidity, wind, rain, dailyArr) {
+        document.getElementById('city-name').textContent = locationName || '—';
+        document.getElementById('date').textContent = timeStr ? new Date(timeStr).toLocaleString() : 'Today';
+        document.getElementById('temp').textContent = (temp !== null && temp !== undefined) ? Math.round(temp) + '°' : '—';
+        document.getElementById('feels').textContent = (feels !== null && feels !== undefined) ? Math.round(feels) + '°' : '—';
+        document.getElementById('humidity').textContent = (humidity !== null && humidity !== undefined) ? humidity + '%' : '—';
+        document.getElementById('wind').textContent = (wind !== null && wind !== undefined) ? wind + ' km/h' : '—';
+        document.getElementById('rain').textContent = (rain !== null && rain !== undefined) ? rain + ' mm' : '—';
+
+        const dailyEl = document.getElementById('daily');
+        dailyEl.innerHTML = '';
+        (dailyArr || []).forEach(d => {
+            const div = document.createElement('div');
+            div.className = 'day';
+            div.innerHTML = `<div>${d.day}</div><div>${d.max}° / ${d.min}°</div>`;
+            dailyEl.appendChild(div);
+        });
+    }
+
+    document.getElementById('search-btn').addEventListener('click', () => {
+        const q = document.getElementById('city-input').value.trim();
+        if (q) fetchWeatherForCity(q);
+    });
+
+    document.getElementById('city-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            const q = document.getElementById('city-input').value.trim();
+            if (q) fetchWeatherForCity(q);
+        }
+    });
+
+    loadFallback();
+
+
+</script>
+</html>

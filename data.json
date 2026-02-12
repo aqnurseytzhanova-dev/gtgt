@@ -1,0 +1,22 @@
+{
+    "location": {
+        "city": "Berlin",
+        "country": "Germany"
+    },
+    "current": {
+        "temperature": 20,
+        "feels_like": 18,
+        "humidity": 46,
+        "wind": 14,
+        "precipitation": 0
+    },
+    "daily": [
+        { "day": "Tue", "min": 14, "max": 20 },
+        { "day": "Wed", "min": 15, "max": 21 },
+        { "day": "Thu", "min": 14, "max": 24 },
+        { "day": "Fri", "min": 13, "max": 25 },
+        { "day": "Sat", "min": 15, "max": 21 },
+        { "day": "Sun", "min": 16, "max": 25 },
+        { "day": "Mon", "min": 15, "max": 24 }
+    ]
+}
